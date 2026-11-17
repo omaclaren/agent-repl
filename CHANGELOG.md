@@ -4,6 +4,16 @@ All notable changes to `agent-repl` are documented here.
 
 ## [Unreleased]
 
+### Added
+- Generated from pi-repl 0.13.1. Cells you run at LFortran's own prompt are recorded in the session's clean record, under your name, so the agent is told of them in its `repl_send` and `repl_input` results, and `agent-repl export lfortran` includes them. pi-repl's helper sees them on the kernel's broadcast to its clients, so it's best effort: an entry is `captured` once the kernel goes idle for the cell, which doesn't say the cell succeeded or that its output is whole. Any other client connected to the kernel is recorded the same way. See [LFortran](README.md#lfortran-experimental).
+
+### Changed
+- The README no longer says your LFortran prompt shows the agent's cells only when you next press Enter: LFortran fixed that on 29 Oct.
+
+### Fixed
+- `agent-repl stop lfortran` refused, keeping the session's folder, when one of your processes it had to check couldn't be read for a moment, as an app that's just starting can't. It now reads it again, up to three more times, before refusing, and names the program (pi-repl 0.13.1).
+- When `agent-repl send rust` was refused because evcxr wasn't at an empty prompt, the message said "Nothing was sent:" twice (pi-repl 0.13.1).
+
 ## [0.7.0] — 2026-11-13
 
 ### Added
