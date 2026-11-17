@@ -4,6 +4,8 @@ All notable changes to `agent-repl` are documented here.
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-11-17
+
 ### Added
 - Generated from pi-repl 0.13.1. Cells you run at LFortran's own prompt are recorded in the session's clean record, under your name, so the agent is told of them in its `repl_send` and `repl_input` results, and `agent-repl export lfortran` includes them. pi-repl's helper sees them on the kernel's broadcast to its clients, so it's best effort: an entry is `captured` once the kernel goes idle for the cell, which doesn't say the cell succeeded or that its output is whole. Any other client connected to the kernel is recorded the same way. See [LFortran](README.md#lfortran-experimental).
 
