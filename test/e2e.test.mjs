@@ -37,7 +37,7 @@ before(async () => {
 	env = { ...process.env, HOME: home, SHELL: "/bin/sh", PATH: `${bin}:${process.env.PATH}`, TMPDIR: root,
 		TMUX_TMPDIR: socketRoot, PI_REPL_CONTROL_ROOT: join(root, "controls") };
 	// XDG_CONFIG_HOME would put a test's saved name in yours.
-	for (const key of ["TMUX", "TMUX_PANE", "PI_REPL_ECHO_MODE", "PYTHONSTARTUP", "XDG_CONFIG_HOME", "PI_REPL_USER_NAME"]) delete env[key];
+	for (const key of ["TMUX", "TMUX_PANE", "PI_REPL_ECHO_MODE", "PYTHONSTARTUP", "PI_REPL_PYTHON", "PI_REPL_JULIA", "PI_REPL_LFORTRAN", "XDG_CONFIG_HOME", "PI_REPL_USER_NAME"]) delete env[key];
 	client = new Client({ name: "agent-repl-e2e", title: "E2E Agent", version: "0" });
 	await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, "mcp"], cwd: project, env, stderr: "pipe" }));
 });

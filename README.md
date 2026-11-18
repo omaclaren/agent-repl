@@ -48,7 +48,7 @@ print(f(1000))
 
 - Node.js 22 or later
 - [tmux](https://github.com/tmux/tmux)
-- The runtimes you want to use, available as commands in your login shell: `python` or `ipython`, `julia`, `R`, `ghci`, `clojure`, `irb`, `jshell`, `octave-cli`, `matlab`, `gnuplot`, `cling`, `evcxr`, or `lfortran` built from LFortran's `main` branch
+- The runtimes you want to use, available as commands in your login shell: `python` (or `python3`) or `ipython`, `julia`, `R`, `ghci`, `clojure`, `irb`, `jshell`, `octave-cli`, `matlab`, `gnuplot`, `cling`, `evcxr`, or `lfortran` built from LFortran's `main` branch (or named by `PI_REPL_LFORTRAN`; see [Choosing the interpreter](#choosing-the-interpreter))
 
 agent-repl is an early release, developed and tested on macOS. pi-repl also supports Linux, and Windows through WSL.
 
@@ -161,16 +161,32 @@ When code outlasts `repl_send`'s wait, the tool returns, but the code goes on: t
 
 ## LFortran (experimental)
 
-`agent-repl lfortran`, or `repl_start` with `runtime: "lfortran"`, starts LFortran's shared session, `pi-repl-lfortran`. It needs a build of LFortran's `main` branch, found as `lfortran` by your login shell. You work at LFortran's own prompt in the session's first window. The agent's cells go to the same kernel through pi-repl's helper in the second, so you share one set of variables, and your prompt shows the agent's cells and their output as they run.
+`agent-repl lfortran`, or `repl_start` with `runtime: "lfortran"`, starts LFortran's shared session, `pi-repl-lfortran`. It needs a build of LFortran's `main` branch, found as `lfortran` by your login shell or at the absolute path `PI_REPL_LFORTRAN` gives. You work at LFortran's own prompt in the session's first window. The agent's cells go to the same kernel through pi-repl's helper in the second, so you share one set of variables, and your prompt shows the agent's cells and their output as they run.
 
 When one of the agent's cells waits on a READ, the agent answers it with `repl_input`, or you can answer it yourself with `agent-repl input <text>`. The cells sent through agent-repl, the agent's and `agent-repl send lfortran`'s, are in the session's clean record, as the other runtimes' sends are, and `agent-repl export lfortran` writes it as Markdown. The agent is told of the cells others send through agent-repl, as for the other runtimes (see [What others send](#what-others-send)). The cells you run at your prompt are recorded too, under your name, so the agent is told of them. That's best effort, as pi-repl's helper sees them on the kernel's broadcast to its clients. Unlike the other runtimes, there's no pane text, and echo settings don't apply. [pi-repl's runtime notes](https://github.com/omaclaren/pi-repl/blob/main/docs/runtimes.md#lfortran-sessions-experimental) describe the session and LFortran's current limits.
+
+## Choosing the interpreter
+
+Sessions start their runtime through your login shell, so they find the interpreters you'd use yourself. Three settings choose another:
+
+- **Python.** The session starts `python`, or `python3` when there's no `python` and your login shell is a POSIX shell such as bash or zsh. `PI_REPL_PYTHON` is the command to run in its place, as you'd type it in your shell: a project's `.venv/bin/python`, say, which is found from the session's working directory, or `uv run python`. IPython then starts as that command with `-m IPython`, so it needs IPython installed there.
+- **Julia.** `PI_REPL_JULIA` is the command to run in place of `julia`, such as `julia --project=@.` for the project in the working directory, or `JULIA_DEPOT_PATH=/path/to/depot julia` for packages kept in another depot. `JULIA_PROJECT` set in the MCP server's environment doesn't always reach the session, since tmux starts it with its server's environment; `PI_REPL_JULIA` is part of the session's command, so it does.
+- **LFortran.** `PI_REPL_LFORTRAN` is the absolute path of the `lfortran` binary, such as the one in your LFortran build folder, so it needn't be on your PATH.
+
+Set them in the MCP server's environment, as for the echo setting below, here for the current project only:
+
+```bash
+claude mcp add agent-repl -e PI_REPL_PYTHON=.venv/bin/python -e PI_REPL_JULIA='julia --project=@.' -- agent-repl mcp
+```
+
+or in your shell for `agent-repl python` and the others. They apply when a session starts: a session that's already running keeps its interpreter, whichever tool started it. Like the other settings, they keep pi-repl's names, since the sessions are pi-repl's and Pi starts them the same way.
 
 ## Echo setting
 
 By default an agent's submissions are shown in the pane in summary form: short code in full, longer code truncated. Each MCP server has its own setting, taken from `PI_REPL_ECHO_MODE` (`off`, `summary` or `full`) when it starts:
 
 ```bash
-claude mcp add --scope user -e PI_REPL_ECHO_MODE=off agent-repl -- agent-repl mcp
+claude mcp add --scope user agent-repl -e PI_REPL_ECHO_MODE=off -- agent-repl mcp
 ```
 
 An agent can also pass `echoMode` for a single `repl_send`. Full mode keeps longer source code in the pane's history.

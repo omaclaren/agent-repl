@@ -55,6 +55,11 @@ Environment:
   PI_REPL_AGENT_LABEL   name recorded for an agent's submissions (default: the
                         agent's own name, such as Claude Code or Codex)
   PI_REPL_USER_NAME     name recorded for your own sends, over agent-repl name's
+  PI_REPL_PYTHON        command that starts the Python session (default: python,
+                        or python3 where there's no python)
+  PI_REPL_JULIA         command that starts the Julia session (default: julia)
+  PI_REPL_LFORTRAN      absolute path of the lfortran for a new LFortran session
+                        (default: the one your login shell finds)
   PI_REPL_CONTROL_ROOT  directory for the private files used to submit code`;
 
 const SUBCOMMANDS = new Set(["status", "env", "stop", "attach", "export", "echo", "help", "input", "name"]);

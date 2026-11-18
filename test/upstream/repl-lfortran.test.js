@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { getEventListeners } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { DEFAULT_MAX_BYTES } from "../../src/pi-compat/index.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { answerLfortranInput, formatExecution, lfortranStatus, sendLfortranCode } from "../../src/shared/repl-lfortran.js";
+import { answerLfortranInput, formatExecution, lfortranStatus, sendLfortranCode, startLfortranRuntime } from "../../src/shared/repl-lfortran.js";
 import { readSessionIdentity } from "../../src/shared/repl-jupyter-session.js";
 import { REAL_LFORTRAN, defer, lfortranFixture, until } from "./helpers/repl-test-lfortran.js";
 
@@ -256,6 +256,46 @@ test("the session's clean record: an entry for each cell, as the other runtimes'
 		assert.match((await f.repl("export lfortran"))[0].message, /^pi-repl-lfortran has no clean record to export/);
 	}
 	writeFileSync(file, original);
+});
+
+test("PI_REPL_LFORTRAN names an lfortran that isn't on PATH, and the command to rejoin uses its path", async (t) => {
+	const f = await piFixture(t);
+	if (!f) return;
+	// The fixture's lfortran, moved off PATH to a folder whose name needs quoting.
+	const binary = join(f.base, "lfortran build", "lfortran");
+	mkdirSync(dirname(binary));
+	renameSync(f.lfortran, binary);
+	process.env.PI_REPL_LFORTRAN = binary;
+	defer(t, () => { delete process.env.PI_REPL_LFORTRAN; });
+	const started = await f.start();
+	assert.equal(started.details.ready, true, text(started));
+	assert.ok(text(started).includes(`(${realpathSync(binary)}, from PI_REPL_LFORTRAN).`), text(started));
+	assert.match(text(await f.send("print:hello")), /Output:\nhello$/);
+	await f.tmux(["send-keys", "-t", (await f.windows())[0][2], "C-d"]);
+	await until(async () => (await f.windows())[0][4] === "1", { what: "the person's pane to end" });
+	const status = text(await f.status({ target: "lfortran" }));
+	assert.ok(status.includes(`They can rejoin with: '${realpathSync(binary)}' --connect `), status);
+});
+
+test("a start that finds another start's session reports no lfortran of its own", async (t) => {
+	const f = await piFixture(t);
+	if (!f) return;
+	assert.equal((await f.start()).details.created, true);
+	// This start looked before the other made the session, so it found lfortran itself, and then reused the other's session.
+	let hidden = true;
+	const tmux = async (args) => {
+		if (hidden && args[0] === "list-sessions") {
+			hidden = false;
+			return { code: 0, stdout: "", stderr: "" };
+		}
+		return f.tmux(args);
+	};
+	const result = await startLfortranRuntime({ tmux, cwd: f.base, shell: "/bin/sh", run: f.run, timeoutMs: 30_000 });
+	assert.equal(hidden, false);
+	assert.equal(result.details.created, false, result.text);
+	assert.doesNotMatch(result.text, /^LFortran: /m);
+	assert.equal(result.details.lfortran, undefined);
+	assert.equal(result.details.version, undefined);
 });
 
 test("a cell that ends the kernel: its outcome is unconfirmed, the session says it's over, and it still stops", async (t) => {

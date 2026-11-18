@@ -4,6 +4,15 @@ All notable changes to `agent-repl` are documented here.
 
 ## [Unreleased]
 
+### Added
+- Generated from pi-repl 0.14.0. `PI_REPL_PYTHON` sets the command that starts the Python session, such as a project's `.venv/bin/python` or `uv run python`. It runs through your login shell, as `python` does, and IPython starts as the same command with `-m IPython`. `PI_REPL_JULIA` does the same for Julia, such as `julia --project=@.`, and `PI_REPL_LFORTRAN` is the absolute path of the `lfortran` binary for a new LFortran session, so a build of LFortran's `main` needn't be on your PATH. What the agent is told names the setting, not its command, since a command can carry a credential. See [Choosing the interpreter](README.md#choosing-the-interpreter).
+
+### Changed
+- The Python session starts `python3` when there's no `python`, as on Debian and Ubuntu, which have only `python3` unless you install `python-is-python3`. This needs a POSIX login shell, such as bash or zsh; with fish or another shell the session starts `python` as before.
+
+### Fixed
+- The README's example of the echo setting, `claude mcp add --scope user -e PI_REPL_ECHO_MODE=off agent-repl -- agent-repl mcp`, failed: Claude Code's `-e` takes every word after it up to `--`, so it read `agent-repl` as another variable. The server's name now comes before `-e`.
+
 ## [0.7.1] — 2026-11-17
 
 ### Added

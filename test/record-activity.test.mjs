@@ -40,7 +40,7 @@ before(async () => {
 	socketRoot = mkdtempSync("/tmp/ar-");
 	env = { ...process.env, HOME: home, SHELL: "/bin/sh", PATH: `${bin}:${process.env.PATH}`, TMPDIR: root,
 		TMUX_TMPDIR: socketRoot, PI_REPL_CONTROL_ROOT: join(root, "controls"), PI_REPL_USER_NAME: "Ada" };
-	for (const key of ["TMUX", "TMUX_PANE", "PI_REPL_ECHO_MODE", "PYTHONSTARTUP", "XDG_CONFIG_HOME", "PI_REPL_PANE_ACTIVITY", "PI_REPL_RECORD_ACTIVITY", "PI_REPL_AGENT_LABEL"]) delete env[key];
+	for (const key of ["TMUX", "TMUX_PANE", "PI_REPL_ECHO_MODE", "PYTHONSTARTUP", "PI_REPL_PYTHON", "PI_REPL_JULIA", "PI_REPL_LFORTRAN", "XDG_CONFIG_HOME", "PI_REPL_PANE_ACTIVITY", "PI_REPL_RECORD_ACTIVITY", "PI_REPL_AGENT_LABEL"]) delete env[key];
 });
 
 after(async () => {

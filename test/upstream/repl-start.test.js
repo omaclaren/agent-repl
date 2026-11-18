@@ -1,17 +1,31 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../../src/pi-compat/index.ts";
 import register from "../../src/pi-repl.ts";
 
 const originalTmp = process.env.TMPDIR;
+const originalPython = process.env.PI_REPL_PYTHON;
+const originalJulia = process.env.PI_REPL_JULIA;
+const originalShell = process.env.SHELL;
 const root = mkdtempSync(join(tmpdir(), "pi-repl-start-"));
 process.env.TMPDIR = root;
+delete process.env.PI_REPL_PYTHON;
+delete process.env.PI_REPL_JULIA;
+// The login shell decides Python's command; these tests choose it.
+process.env.SHELL = "/bin/sh";
 after(() => {
 	if (originalTmp === undefined) delete process.env.TMPDIR;
 	else process.env.TMPDIR = originalTmp;
+	if (originalPython === undefined) delete process.env.PI_REPL_PYTHON;
+	else process.env.PI_REPL_PYTHON = originalPython;
+	if (originalJulia === undefined) delete process.env.PI_REPL_JULIA;
+	else process.env.PI_REPL_JULIA = originalJulia;
+	if (originalShell === undefined) delete process.env.SHELL;
+	else process.env.SHELL = originalShell;
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -19,8 +33,9 @@ after(() => {
 const shellWord = (text) => `'${text.replace(/'/g, `'"'"'`)}'`;
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const pythonFallback = "if command -v python >/dev/null 2>&1; then python; else python3; fi";
 const runtimes = [
-	["python", "python", ">>>"], ["ipython", "ipython", "In [1]:"],
+	["python", pythonFallback, ">>>"], ["ipython", "ipython", "In [1]:"],
 	["julia", "julia", "julia>"], ["r", "R", ">"], ["ghci", "ghci", "ghci>"],
 	["clojure", "clojure", "user=>"], ["ruby", "irb", "irb(main):001:0>"], ["java", "jshell", "jshell>"],
 	["octave", "octave-cli --quiet --interactive --persist --eval 'sighup_dumps_octave_core(false); sigterm_dumps_octave_core(false);'", "octave:1>"], ["matlab", "matlab -nodesktop -nosplash", ">>"],
@@ -54,6 +69,9 @@ function fixture({ runtime = "python", exists = false, prompt = ">>>", ...option
 					return fail("duplicate session");
 				}
 				if (state.createFailure) return fail("permission denied");
+				// A tmux wrapper or host whose diagnostic quotes the command it was given.
+				if (state.createEcho) return fail(`could not run ${args.at(-1)}`);
+				if (state.createThrows) throw new Error(`exec failed: tmux ${args.join(" ")}`);
 				if (state.exists) return fail("duplicate session");
 				state.exists = !state.dieAfterCreate;
 				state.afterCreate?.();
@@ -138,6 +156,118 @@ for (const [runtime, executable, prompt] of runtimes) {
 		assert.ok(f.calls.slice(count).every((call) => !["new-session", "pipe-pane", "set-option", "send-keys", "load-buffer"].includes(call.args[0])));
 	});
 }
+
+test("Python starts python, or python3 when there's no python", async () => {
+	const f = fixture();
+	const result = await f.start();
+	assert.match(result.content[0].text, /uses python3 when there's no python\. Set PI_REPL_PYTHON to start another command\./);
+	const command = f.calls.find((call) => call.args[0] === "new-session").args.at(-1).match(/ -i -l -c '([^']*)'$/)[1];
+	assert.equal(command, pythonFallback);
+	// Run in each POSIX shell installed here, finding only these stand-ins.
+	const shells = ["/bin/sh", "bash", "zsh", "dash", "ksh"].map((shell) => spawnSync("/bin/sh", ["-c", 'command -v "$1"', "sh", shell], { encoding: "utf8" }).stdout.trim()).filter(Boolean);
+	for (const shell of shells) {
+		for (const [names, expected] of [[["python3"], "python3"], [["python", "python3"], "python"]]) {
+			const bin = mkdtempSync(join(root, "bin-"));
+			for (const name of names) writeFileSync(join(bin, name), `#!/bin/sh\necho ${name}\n`, { mode: 0o755 });
+			const run = spawnSync(shell, ["-c", command], { env: { PATH: bin }, encoding: "utf8" });
+			assert.equal(run.status, 0, `${shell}: ${run.stderr}`);
+			assert.equal(run.stdout, `${expected}\n`, shell);
+		}
+	}
+});
+
+test("PI_REPL_JULIA is the command that starts Julia, apart from PI_REPL_PYTHON", async () => {
+	const launched = (f) => f.calls.find((call) => call.args[0] === "new-session").args.at(-1).match(/ -i -l -c '([^']*)'$/)[1];
+	try {
+		const plain = fixture({ runtime: "julia", prompt: "julia>" });
+		assert.match((await plain.start()).content[0].text, /Set PI_REPL_JULIA to start Julia another way, such as julia --project=@\. for the project in the working directory\./);
+		assert.equal(launched(plain), "julia");
+		process.env.PI_REPL_JULIA = "  julia --project=@.  ";
+		process.env.PI_REPL_PYTHON = "uv run python";
+		const julia = fixture({ runtime: "julia", prompt: "julia>" });
+		assert.match((await julia.start()).content[0].text, /Launch method: PI_REPL_JULIA's command, run as \/bin\/sh -i -l -c '…' inside tmux\.\nPI_REPL_JULIA chose the command, which isn't shown here/);
+		assert.equal(launched(julia), "julia --project=@.");
+		const python = fixture();
+		assert.match((await python.start()).content[0].text, /PI_REPL_PYTHON chose the command, which isn't shown here/);
+		assert.equal(launched(python), "uv run python");
+		await assert.rejects(fixture({ runtime: "julia", dieAfterCreate: true }).start(), /session ended while waiting for pi-repl-julia\. .*PI_REPL_JULIA is set, so the session ran its command; try that in a terminal\.$/);
+		// Another runtime has no such setting.
+		const r = fixture({ runtime: "r", prompt: ">" });
+		assert.doesNotMatch((await r.start()).content[0].text, /PI_REPL_(PYTHON|JULIA)/);
+		assert.equal(launched(r), "R");
+	} finally {
+		delete process.env.PI_REPL_JULIA;
+		delete process.env.PI_REPL_PYTHON;
+	}
+});
+
+test("Python starts plain python under a login shell that isn't a POSIX shell, such as fish", async () => {
+	try {
+		for (const [shell, falls] of [["/opt/homebrew/bin/fish", false], ["/usr/bin/nu", false], ["/bin/zsh", true], ["/usr/local/bin/bash", true]]) {
+			process.env.SHELL = shell;
+			const f = fixture();
+			const result = await f.start();
+			const launch = f.calls.find((call) => call.args[0] === "new-session").args.at(-1);
+			assert.match(launch, new RegExp(`^${literal(shellWord(shell))} -i -l -c ${literal(shellWord(falls ? pythonFallback : "python"))}$`));
+			assert.equal(/uses python3 when there's no python/.test(result.content[0].text), falls, shell);
+			assert.match(result.content[0].text, /Set PI_REPL_PYTHON to start another command\./);
+		}
+		// PI_REPL_PYTHON applies whatever the shell.
+		process.env.SHELL = "/opt/homebrew/bin/fish";
+		process.env.PI_REPL_PYTHON = "python3";
+		const f = fixture();
+		await f.start();
+		assert.match(f.calls.find((call) => call.args[0] === "new-session").args.at(-1), / -i -l -c 'python3'$/);
+	} finally {
+		process.env.SHELL = "/bin/sh";
+		delete process.env.PI_REPL_PYTHON;
+	}
+});
+
+test("PI_REPL_PYTHON is the command that starts Python, and IPython is it with -m IPython", async () => {
+	try {
+		// The command can carry a credential, so what the agent is told names the setting, not its text.
+		const command = "UV_INDEX_URL=https://user:s3cret@example.invalid/simple uv run python";
+		process.env.PI_REPL_PYTHON = `  ${command}  `;
+		for (const [runtime, prompt, expected, launch] of [["python", ">>>", command, "PI_REPL_PYTHON's command"], ["ipython", "In [1]:", `${command} -m IPython`, "PI_REPL_PYTHON's command with -m IPython"]]) {
+			const f = fixture({ runtime, prompt });
+			const result = await f.start();
+			assert.match(f.calls.find((call) => call.args[0] === "new-session").args.at(-1), new RegExp(` -i -l -c ${literal(shellWord(expected))}$`));
+			const told = result.content[0].text;
+			assert.ok(told.includes(`Launch method: ${launch}, run as /bin/sh -i -l -c '…' inside tmux.`), told);
+			assert.match(told, /PI_REPL_PYTHON chose the command, which isn't shown here since it can hold secrets\. It runs through your login shell/);
+			assert.equal(JSON.stringify(result).includes("s3cret"), false, "the credential reached the result");
+		}
+		// A blank setting is no setting.
+		process.env.PI_REPL_PYTHON = "   ";
+		const blank = fixture();
+		await blank.start();
+		assert.match(blank.calls.find((call) => call.args[0] === "new-session").args.at(-1), new RegExp(` -i -l -c ${literal(shellWord(pythonFallback))}$`));
+		// A session that ends at once names PI_REPL_PYTHON, not its command.
+		for (const [runtime, said] of [["python", "ran its command; try that in a terminal."], ["ipython", "ran its command with -m IPython, which needs IPython installed for that Python; try that in a terminal."]]) {
+			process.env.PI_REPL_PYTHON = command;
+			const error = await fixture({ runtime, dieAfterCreate: true }).start().then(() => assert.fail("started"), (failure) => failure.message);
+			assert.match(error, new RegExp(`session ended while waiting for pi-repl-python\\. .*PI_REPL_PYTHON is set, so the session ${literal(said)}$`));
+			assert.equal(error.includes("s3cret"), false, error);
+		}
+		// Nor does a failure to make the session, whose diagnostic could quote the command.
+		for (const options of [{ createEcho: true }, { createThrows: true }]) {
+			const error = await fixture(options).start().then(() => assert.fail("started"), (failure) => failure.message);
+			assert.match(error, /^Failed to create tmux session pi-repl-python with PI_REPL_PYTHON's command \((exit code 1|tmux didn't run)\)\. tmux's message isn't shown/);
+			assert.equal(error.includes("s3cret"), false, error);
+		}
+		// Without a setting, tmux's message is shown as before.
+		delete process.env.PI_REPL_PYTHON;
+		await assert.rejects(fixture({ createEcho: true }).start(), /^Error: Failed to create tmux session pi-repl-python: could not run /);
+		// A running session keeps its interpreter.
+		process.env.PI_REPL_PYTHON = ".venv/bin/python";
+		const running = fixture({ exists: true });
+		assert.equal((await running.start()).details.reused, true);
+		assert.equal(running.calls.some((call) => call.args[0] === "new-session"), false);
+	} finally {
+		delete process.env.PI_REPL_PYTHON;
+	}
+});
 
 test("repl_start requires a canonical explicit runtime; no send auto-start or destructive tools", async () => {
 	const f = fixture();
