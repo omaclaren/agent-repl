@@ -19,12 +19,21 @@ import { hostContext, loadPiRepl, type Level } from "./host.js";
 import type { ToolDefinition } from "./pi-compat/index.js";
 import { drainSettlingSends, settlingSendCount } from "./pi-repl.js";
 import { forAgentRepl } from "./text.js";
+import { recordActivityMode } from "./shared/repl-record-activity.js";
 
-export const INSTRUCTIONS = `agent-repl provides long-lived REPL sessions (Python/IPython, Julia, R, GHCi, Clojure, Ruby, Java, Octave, MATLAB, gnuplot, C++ and, experimentally, Rust (evcxr) and LFortran) running in tmux. The user can watch and type into the same session from a terminal, so treat it as shared state: inspect before changing it, and do not assume variables exist.
+// What repl_status tells, and the advice to check it first, only while record reports are on:
+// PI_REPL_RECORD_ACTIVITY, which follows PI_REPL_PANE_ACTIVITY when unset, as pi-repl's guidelines do.
+const REPORTING = "Start or reuse a session with repl_start, choosing the runtime explicitly, then run code with repl_send. Use repl_status to check which sessions are running and what others have sent to them since you were last told, and repl_history to list a session's record entries or read one. The user can run code in a session between your turns, from a terminal or its pane, and you'd otherwise hear of it only with your next send's result, after that code has run: so if your answer or next cell depends on a session's state from an earlier turn, check repl_status for that runtime first, unless you already have a fresh observation.";
+const NOT_REPORTING = "Start or reuse a session with repl_start, choosing the runtime explicitly, then run code with repl_send. Use repl_status to check which sessions are running, and repl_history to list a session's record entries or read one.";
 
-Start or reuse a session with repl_start, choosing the runtime explicitly, then run code with repl_send. Use repl_status to check which sessions are running, and repl_history to list a session's record entries or read one. When an LFortran cell waits on a READ, answer it with repl_input. Stopping or restarting a session is the user's decision; they can run \`agent-repl stop <runtime>\` in a terminal. To show the user the session, suggest \`agent-repl attach <runtime>\`.
+/** The server's instructions, as the record-report setting is when the server starts. */
+export function serverInstructions(mode = recordActivityMode()): string {
+	return `agent-repl provides long-lived REPL sessions (Python/IPython, Julia, R, GHCi, Clojure, Ruby, Java, Octave, MATLAB, gnuplot, C++ and, experimentally, Rust (evcxr) and LFortran) running in tmux. The user can watch and type into the same session from a terminal, so treat it as shared state: inspect before changing it, and do not assume variables exist.
+
+${mode === "off" ? NOT_REPORTING : REPORTING} When an LFortran cell waits on a READ, answer it with repl_input. Stopping or restarting a session is the user's decision; they can run \`agent-repl stop <runtime>\` in a terminal. To show the user the session, suggest \`agent-repl attach <runtime>\`.
 
 These are the same tmux sessions pi-repl uses (pi-repl-python, pi-repl-julia, ...), so other agents and Pi may be using them too. Messages from these tools can mention pi-repl's Pi commands /repl and /lab; outside Pi the same command is \`agent-repl\` in a terminal (\`/repl stop python\` is \`agent-repl stop python\`).`;
+}
 
 const TARGET_GUIDANCE = /^(?:In (?:GHCi|Clojure|Ruby|Java|LFortran)|For (?:Octave|MATLAB|C\+\+|gnuplot|LFortran))(?!\w)|\btarget='/;
 
@@ -85,7 +94,7 @@ export interface McpOptions { cwd: string; version: string; log?: (message: stri
 export function createMcpServer({ cwd, version, log = message => process.stderr.write(`${message}\n`) }: McpOptions): Server {
 	const { tools } = loadPiRepl();
 	const described = [...tools.values()].map(describeTool);
-	const server = new Server({ name: "agent-repl", title: "agent-repl", version }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+	const server = new Server({ name: "agent-repl", title: "agent-repl", version }, { capabilities: { tools: {} }, instructions: serverInstructions() });
 	const labelSetByUser = Boolean(process.env.PI_REPL_AGENT_LABEL?.trim());
 	server.oninitialized = () => {
 		const label = agentLabel(server.getClientVersion());

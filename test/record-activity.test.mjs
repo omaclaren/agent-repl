@@ -149,6 +149,24 @@ test("repl_history pages the record and shows one entry, and isn't counted as te
 	assert.ok(entryLines(told).some(line => line.startsWith(`[entry ${adaEntry} `)), told);
 });
 
+test("repl_status tells the agent of a person's agent-repl send before its next send, once", { skip, timeout: 60000 }, async () => {
+	// Runs don't start with a report over MCP, so the agent is asked to check first.
+	const { tools } = await first.listTools();
+	assert.match(tools.find(tool => tool.name === "repl_status").description, /check repl_status for that runtime first/);
+	assert.match(first.getInstructions(), /what others have sent to them since you were last told[\s\S]*check repl_status for that runtime first/);
+	assert.equal(personSend("CL = 10").status, 0);
+	const status = text(await first.callTool({ name: "repl_status", arguments: { target: "python" } }));
+	assert.match(status, /^Recorded REPL activity/);
+	const lines = entryLines(status);
+	assert.equal(lines.length, 1, status);
+	assert.match(lines[0], /^\[entry \S+ · Ada · via terminal · captured · /);
+	assert.match(status, /```python\nCL = 10\n```/);
+	// Counted as told, so the next send doesn't repeat it.
+	const next = text(await send(first, "print(CL)"));
+	assert.deepEqual(entryLines(next), [], next);
+	assert.match(next, /^10$/m);
+});
+
 test("PI_REPL_RECORD_ACTIVITY=off, or an unset one with PI_REPL_PANE_ACTIVITY=off, tells nothing; =send tells with sends", { skip, timeout: 60000 }, async () => {
 	const off = await connect({ PI_REPL_RECORD_ACTIVITY: "off" });
 	const inherited = await connect({ PI_REPL_PANE_ACTIVITY: "off" });
@@ -162,10 +180,19 @@ test("PI_REPL_RECORD_ACTIVITY=off, or an unset one with PI_REPL_PANE_ACTIVITY=of
 	assert.match(result, /^Recorded REPL activity/m);
 	assert.ok(entryLines(result).length > 0, result);
 	assert.ok(ownEntry(result), result);
+	// With reports off, neither the instructions nor repl_status's guidelines say status tells of others' entries
+	// (agy's review); with send, they do.
+	for (const [client, label] of [[off, "OFF"], [inherited, "INHERITED"]]) {
+		assert.doesNotMatch(client.getInstructions(), /what others have sent|check repl_status for that runtime first/, label);
+		assert.match(client.getInstructions(), /Use repl_status to check which sessions are running, and repl_history/, label);
+		const { tools } = await client.listTools();
+		assert.doesNotMatch(tools.find(tool => tool.name === "repl_status").description, /check repl_status for that runtime first/, label);
+	}
+	assert.match(sends.getInstructions(), /check repl_status for that runtime first/);
 	// repl_history works with activity off.
 	assert.match(text(await history(off, { limit: 1 })), /^pi-repl-python's record, lifetime /m);
 	// Status says what goes to the agent, or nothing when it's off.
 	const status = client => client.callTool({ name: "repl_status", arguments: { target: "python" } }).then(text);
-	assert.match(await status(sends), /Other clients' entries in the shared record, with their code, output, notes and names, go to the agent and its model provider with its sends; PI_REPL_RECORD_ACTIVITY=off stops this\./);
+	assert.match(await status(sends), /Other clients' entries in the shared record, with their code, output, notes and names, go to the agent and its model provider with its sends and status checks; PI_REPL_RECORD_ACTIVITY=off stops this\./);
 	assert.doesNotMatch(await status(off), /Other clients' entries in the shared record/);
 });

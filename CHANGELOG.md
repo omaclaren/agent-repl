@@ -4,6 +4,17 @@ All notable changes to `agent-repl` are documented here.
 
 ## [Unreleased]
 
+### Added
+- Generated from pi-repl 0.15.0. `repl_status` results tell the agent of other clients' new record entries, as `repl_send` results do: your `agent-repl send` cells and others' sends, for the session asked about, or in the overview, the sessions the agent has started or sent to. They count as told in the same way, so the next send doesn't repeat them. Asking about a session doesn't add it to those.
+- While record reports are on, the server's instructions and `repl_status`'s guidelines ask the agent to check `repl_status` for a runtime before an answer or cell that depends on that session's state from an earlier turn. With `PI_REPL_RECORD_ACTIVITY=off`, or `PI_REPL_PANE_ACTIVITY=off` with it unset, they don't say `repl_status` tells of others' entries, since it doesn't then. A cell you send from a terminal or type into the pane between turns otherwise reaches the agent only with its next send's result, after that send's code has run. The README says so under [What others send](README.md#what-others-send), and that sending a cell with the agent's own shell escape, such as `!agent-repl-py` in Claude Code, puts it in the conversation straight away.
+
+### Changed
+- The status notice says that other clients' record entries go to the agent with its status checks as well as its sends.
+- A `repl_status` result is limited as a whole to 2,000 lines or 50 KiB, as a `repl_send` result is, with the whole of it saved to a private file when longer. Before, only LFortran's status was limited.
+
+### Fixed
+- A `repl_send` or `repl_input` whose result can't be put together, as when a long result can't be saved to its file, no longer holds back the entries its report held from later reports. They count as not told, and the next report offers them again.
+
 ## [0.8.0] — 2026-11-19
 
 ### Added

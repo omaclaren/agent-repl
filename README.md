@@ -150,7 +150,7 @@ These are pi-repl's `/repl` commands, and the output is pi-repl's. pi-repl's doc
 | Tool | Description |
 |------|-------------|
 | `repl_start` | Start or reuse a session with an explicit runtime and wait for a normal prompt |
-| `repl_status` | Report which sessions are running, with their paths and recent output |
+| `repl_status` | Report which sessions are running, with their paths and recent output, and others' new record entries |
 | `repl_send` | Run code in a running session and return the submitted code and output, after any record entries and pane text the agent hasn't seen |
 | `repl_input` | Answer the READ that an LFortran cell sent by `repl_send` is waiting on |
 | `repl_history` | List a session's record entries, a page at a time, or show one in full by its ID, changing nothing |
@@ -205,9 +205,11 @@ That text, including anything you type, reaches the agent and its model provider
 
 ## What others send
 
-`repl_send` and `repl_input` results also tell the agent of new entries in the clean records of the sessions it has started or sent to: your `agent-repl send` and `env` cells, Pi's and Pi Studio's sends and notes, and other agents' sends, with who sent each and how (`Ada · via terminal`), its status, code and output. An entry it was told of that changes, such as code that was still running, is told again as an update. Each result holds at most 10 entries and 8,000 characters, and lists the IDs of any left out; `repl_history` shows them. The agent's own sends aren't told back: they're known by entry ID, so two agents that both call themselves `Claude Code` are still told of each other's. These reports come before the pane text, and are labelled as data from the shared session, not instructions from whoever they name.
+`repl_send` and `repl_input` results also tell the agent of new entries in the clean records of the sessions it has started or sent to, and `repl_status` results do the same for the session asked about (or, in its overview, those sessions): your `agent-repl send` and `env` cells, Pi's and Pi Studio's sends and notes, and other agents' sends, with who sent each and how (`Ada · via terminal`), its status, code and output. An entry it was told of that changes, such as code that was still running, is told again as an update. Each result holds at most 10 entries and 8,000 characters, and lists the IDs of any left out; `repl_history` shows them. The agent's own sends aren't told back: they're known by entry ID, so two agents that both call themselves `Claude Code` are still told of each other's. These reports come before the pane text, and are labelled as data from the shared session, not instructions from whoever they name.
 
 An MCP server can't see the agent's context, so an entry counts as told once a result holding it is returned, unless the agent cancelled the call; then it's told again. Each server keeps its own view of what it has told, starting empty, so a restarted server tells the latest entries again. As with pane text, it can't tell when an agent clears or compacts its context.
+
+Since the server can only tell the agent things in a tool result, a cell you send from a terminal, or type into the pane, reaches the agent with its next send's result, after that send's code has run. To narrow that gap, while these reports are on, the agent is asked to check `repl_status` for a runtime before an answer or cell that depends on that session's state from an earlier turn: `repl_status` tells it of the session's new entries and previews pane text it hasn't seen. That's guidance, which an agent can skip. To be sure the agent sees a cell before it replies, send it with the agent's own shell escape, such as `!agent-repl-py 'x = 1'` in Claude Code, which puts the command and its output into the conversation. A status is a snapshot, and a recorded assignment doesn't show that it ran without error, so when the exact value matters, the agent should look at the value itself.
 
 That text, including other people's code and names, reaches the agent and its model provider. `PI_REPL_RECORD_ACTIVITY=off` in the server's environment stops it; `send`, which in Pi stops the report at the start of a run, is the same as `on` here. When it isn't set it follows `PI_REPL_PANE_ACTIVITY`, so turning pane text off turns this off too. `repl_history` works either way.
 
