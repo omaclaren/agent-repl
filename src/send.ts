@@ -6,7 +6,7 @@
 import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
 import { hostContext, loadPiRepl, type Level } from "./host.js";
-import { buildReplEnvInspectionCode, formatReplCommandContent, formatReplEnvResult, formatReplSendResult, personRequestId, resolvePersonName, sendAndSettle, sendLfortranForHost } from "./pi-repl.js";
+import { buildReplEnvInspectionCode, formatReplCommandContent, formatReplEnvResult, formatReplSendResult, personRequestId, resolvePersonName, sendAndSettle, sendLeanForHost, sendLfortranForHost } from "./pi-repl.js";
 
 /** The longest code pi-repl's record keeps whole, after newline normalisation. */
 export const MAX_CODE_CHARS = 200_000;
@@ -169,6 +169,17 @@ export async function sendLfortranFromStdin(cwd: string, args: SendArgs, code: s
 	if (args.noticeSeconds !== undefined || args.leaseWaitSeconds !== undefined) throw new SendRefused("Nothing was sent: --notice and --lease-wait are for the pane runtimes, not LFortran.");
 	const { api } = loadPiRepl();
 	const result = await sendLfortranForHost(api, hostContext(cwd, notify), { code, requestId: personRequestId("cli", "send"), label: personSending() });
+	return { text: result.text, exitCode: 0 };
+}
+
+/**
+ * `agent-repl send lean`: Lean's helper runs one cell at a time and records each itself, so there's no lease
+ * and Ctrl-C needs no care. The cell is sent from the Lean project the working directory is in.
+ */
+export async function sendLeanFromStdin(cwd: string, args: SendArgs, code: string, notify: (message: string, level: Level) => void): Promise<SettledResult> {
+	if (args.noticeSeconds !== undefined || args.leaseWaitSeconds !== undefined) throw new SendRefused("Nothing was sent: --notice and --lease-wait are for the pane runtimes, not Lean.");
+	const { api } = loadPiRepl();
+	const result = await sendLeanForHost(api, hostContext(cwd, notify), { code, requestId: personRequestId("cli", "send"), label: personSending() });
 	return { text: result.text, exitCode: 0 };
 }
 

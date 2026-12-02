@@ -4,6 +4,9 @@ All notable changes to `agent-repl` are documented here.
 
 ## [Unreleased]
 
+### Added
+- Generated from pi-repl 0.16.0. An experimental Lean runtime, `lean`: a shared Lean session in a Lean project, run by pi-repl's helper with [leanprover-community/repl](https://github.com/leanprover-community/repl), with the project's imports, such as Mathlib, loaded once and kept. `agent-repl lean` starts it and attaches view only; `agent-repl send lean` and the new shortcut `agent-repl-lean` send cells from inside the project; `agent-repl status|export|stop lean`; and the MCP tools take `lean`. A cell Lean reports an error for keeps nothing, so it can be fixed and sent again. The start installs, fetches and builds nothing: it runs the project's installed toolchain's own Lake, and only once the project's dependencies are checked out. `PI_REPL_LEAN_REPL` names the REPL and `PI_REPL_LEAN_IMPORTS` the imports. See [Lean](README.md#lean-experimental).
+
 ## [0.9.0] — 2026-12-02
 
 ### Added

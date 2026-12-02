@@ -10,6 +10,7 @@ const PHRASES: [string, string][] = [
 	["The same applies to /lab, ", "The same applies to "],
 	["pi-repl requires tmux", "agent-repl requires tmux"],
 	["/repl stop lfortran (agent-repl stop lfortran outside Pi)", "agent-repl stop lfortran"],
+	["/repl stop lean (agent-repl stop lean outside Pi)", "agent-repl stop lean"],
 	// /repl send takes its code from the lines below it; agent-repl send takes it from stdin.
 	// /repl send takes its code from the lines below it; agent-repl send takes it from stdin, and waits until it's done.
 	["/repl send [runtime], with the code on the lines below it (Shift+Enter starts a new line).", "/repl send [runtime], with the code on stdin."],

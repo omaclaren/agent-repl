@@ -1,6 +1,6 @@
 # agent-repl
 
-Shared REPL sessions for coding agents. agent-repl starts a Python, IPython, Julia, R, Haskell (GHCi), Clojure, Ruby, Java, Octave, MATLAB, gnuplot or C++ REPL, or an experimental Rust (evcxr) REPL or LFortran session, in tmux. You attach to it from a terminal and work there as normal. [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) and other agents that support MCP run code in the same session, so you and the agent share one live workspace.
+Shared REPL sessions for coding agents. agent-repl starts a Python, IPython, Julia, R, Haskell (GHCi), Clojure, Ruby, Java, Octave, MATLAB, gnuplot or C++ REPL, or an experimental Rust (evcxr) REPL, LFortran session or Lean session, in tmux. You attach to it from a terminal and work there as normal. [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) and other agents that support MCP run code in the same session, so you and the agent share one live workspace.
 
 agent-repl is [pi-repl](https://github.com/omaclaren/pi-repl) running outside [Pi](https://pi.dev). The tools, runtime support and session handling are pi-repl's own code. agent-repl adds an MCP server and a command-line interface in place of Pi's extension API.
 
@@ -48,7 +48,7 @@ print(f(1000))
 
 - Node.js 22 or later
 - [tmux](https://github.com/tmux/tmux)
-- The runtimes you want to use, available as commands in your login shell: `python` (or `python3`) or `ipython`, `julia`, `R`, `ghci`, `clojure`, `irb`, `jshell`, `octave-cli`, `matlab`, `gnuplot`, `cling`, `evcxr`, or `lfortran` built from LFortran's `main` branch (or named by `PI_REPL_LFORTRAN`; see [Choosing the interpreter](#choosing-the-interpreter))
+- The runtimes you want to use, available as commands in your login shell: `python` (or `python3`) or `ipython`, `julia`, `R`, `ghci`, `clojure`, `irb`, `jshell`, `octave-cli`, `matlab`, `gnuplot`, `cling`, `evcxr`, or `lfortran` built from LFortran's `main` branch (or named by `PI_REPL_LFORTRAN`; see [Choosing the interpreter](#choosing-the-interpreter)); for Lean, a Lean project and a built [leanprover-community/repl](https://github.com/leanprover-community/repl) (see [Lean](#lean-experimental))
 
 agent-repl is an early release, developed and tested on macOS. pi-repl also supports Linux, and Windows through WSL.
 
@@ -113,9 +113,9 @@ New sessions start in the MCP server's working directory, which is wherever the 
 | `agent-repl stop [runtime]` | Stop a session, verifying that its processes exit |
 | `agent-repl mcp [--cwd <dir>]` | Run the MCP server on stdio |
 
-Runtimes are `python`, `ipython`, `julia`, `r`, `ghci`, `clojure` (or `clj`), `ruby`, `java`, `octave`, `matlab`, `gnuplot`, `cpp` and, experimentally, `rust` and `lfortran`. Python and IPython share one session. Without a runtime, `status` lists every session, and `attach`, `export` and `stop` act on the only running session.
+Runtimes are `python`, `ipython`, `julia`, `r`, `ghci`, `clojure` (or `clj`), `ruby`, `java`, `octave`, `matlab`, `gnuplot`, `cpp` and, experimentally, `rust`, `lfortran` and `lean`. Python and IPython share one session. Without a runtime, `status` lists every session, and `attach`, `export` and `stop` act on the only running session.
 
-`send` runs your own code, as `repl_send` runs an agent's: `agent-repl send python -c 'print(df.head())'` for a line, `agent-repl send julia -f script.jl` for a file's text, or code piped in or from a heredoc. `-c` takes the code as one argument, even when it starts with `-`; for several lines, end the `-c` line with the opening `'`, put the code on the lines below, and close the `'` on a line of its own (the blank line before the code isn't sent). `-c` leaves the code in your shell history and process listings, so use `-f` or stdin for anything sensitive. `-f` reads the file relative to `--cwd` when that's given, and `-f -` reads stdin. With `-c` or `-f`, stdin isn't read, so they work from an agent's shell mode, such as Claude Code's `!`. It waits however long the code runs, so that the output is recorded as this send's and no other send can take it; after 20 seconds (`--notice <seconds>`) it says the code is still running. If another send has the session, it waits up to 60 seconds (`--lease-wait <seconds>`) for it to finish, and gives up without sending. Ctrl-C before the code is sent cancels it. Once it is sent, the first Ctrl-C keeps waiting, and a second stops waiting, which is unsafe: after 30 seconds another send may record the code's late output. `send` sends nothing it can't record, and refuses empty code, invalid UTF-8, and code over 200,000 characters, which the record couldn't keep whole. `env` waits the same way. `send lfortran` goes through LFortran's helper, which matches output to cells, so it needs none of this.
+`send` runs your own code, as `repl_send` runs an agent's: `agent-repl send python -c 'print(df.head())'` for a line, `agent-repl send julia -f script.jl` for a file's text, or code piped in or from a heredoc. `-c` takes the code as one argument, even when it starts with `-`; for several lines, end the `-c` line with the opening `'`, put the code on the lines below, and close the `'` on a line of its own (the blank line before the code isn't sent). `-c` leaves the code in your shell history and process listings, so use `-f` or stdin for anything sensitive. `-f` reads the file relative to `--cwd` when that's given, and `-f -` reads stdin. With `-c` or `-f`, stdin isn't read, so they work from an agent's shell mode, such as Claude Code's `!`. It waits however long the code runs, so that the output is recorded as this send's and no other send can take it; after 20 seconds (`--notice <seconds>`) it says the code is still running. If another send has the session, it waits up to 60 seconds (`--lease-wait <seconds>`) for it to finish, and gives up without sending. Ctrl-C before the code is sent cancels it. Once it is sent, the first Ctrl-C keeps waiting, and a second stops waiting, which is unsafe: after 30 seconds another send may record the code's late output. `send` sends nothing it can't record, and refuses empty code, invalid UTF-8, and code over 200,000 characters, which the record couldn't keep whole. `env` waits the same way. `send lfortran` and `send lean` go through their runtime's helper, which matches output to cells, so they need none of this; `send lean` must come from inside the Lean session's project.
 
 Each runtime also has a shortcut for `send`, named by its file extension:
 
@@ -127,7 +127,7 @@ Each runtime also has a shortcut for `send`, named by its file extension:
 | `agent-repl-hs` | GHCi | `agent-repl-octave` | Octave |
 | `agent-repl-clj` | Clojure | `agent-repl-matlab` | MATLAB |
 | `agent-repl-rb` | Ruby | `agent-repl-gnuplot` | gnuplot |
-| `agent-repl-java` | Java | | |
+| `agent-repl-java` | Java | `agent-repl-lean` | Lean |
 
 The first argument is the code, and `send`'s options can follow it:
 
@@ -165,13 +165,20 @@ When code outlasts `repl_send`'s wait, the tool returns, but the code goes on: t
 
 When one of the agent's cells waits on a READ, the agent answers it with `repl_input`, or you can answer it yourself with `agent-repl input <text>`. The cells sent through agent-repl, the agent's and `agent-repl send lfortran`'s, are in the session's clean record, as the other runtimes' sends are, and `agent-repl export lfortran` writes it as Markdown. The agent is told of the cells others send through agent-repl, as for the other runtimes (see [What others send](#what-others-send)). The cells you run at your prompt are recorded too, under your name, so the agent is told of them. That's best effort, as pi-repl's helper sees them on the kernel's broadcast to its clients. Unlike the other runtimes, there's no pane text, and echo settings don't apply. [pi-repl's runtime notes](https://github.com/omaclaren/pi-repl/blob/main/docs/runtimes.md#lfortran-sessions-experimental) describe the session and LFortran's current limits.
 
+## Lean (experimental)
+
+`agent-repl lean`, or `repl_start` with `runtime: "lean"`, starts a shared Lean session, `pi-repl-lean`, for the Lean project you're in. It's a scratchpad beside the project's files: `#check`, `#eval`, quick `example … := by …` attempts with the goal shown at each `sorry`, and small lemmas you and the agent build on, with the project's imports, such as Mathlib, loaded once and kept. pi-repl's helper runs [leanprover-community/repl](https://github.com/leanprover-community/repl), which you build for the project's Lean version: either set `PI_REPL_LEAN_REPL` to the binary, or add `repl` to the project's Lake dependencies and run `lake build repl`. Nothing is installed, fetched or built for you: the start checks that the project's toolchain is installed and its dependencies are fetched before it runs Lake. `PI_REPL_LEAN_IMPORTS` sets the imports; unset, a project that requires Mathlib imports it.
+
+You send cells with `agent-repl send lean` or `agent-repl-lean '#check Nat.add_comm'`, from inside the project; with the agent's `!`, the cell is in the conversation straight away. Cells run one at a time, and a cell Lean reports an error for keeps nothing, so you can fix it and send it again under the same names. Every cell is in the session's clean record. The session's window shows each cell and its result, and `agent-repl lean` and `agent-repl attach lean` attach view only; inside tmux, they print the command instead of switching, since switching can't be made view only. A session with Mathlib used 3–8 GB in testing, and nothing interrupts a running cell. [pi-repl's runtime notes](https://github.com/omaclaren/pi-repl/blob/main/docs/runtimes.md#lean-sessions-experimental) give the details and limits.
+
 ## Choosing the interpreter
 
-Sessions start their runtime through your login shell, so they find the interpreters you'd use yourself. Three settings choose another:
+Sessions start their runtime through your login shell, so they find the interpreters you'd use yourself. These settings choose another:
 
 - **Python.** The session starts `python`, or `python3` when there's no `python` and your login shell is a POSIX shell such as bash or zsh. `PI_REPL_PYTHON` is the command to run in its place, as you'd type it in your shell: a project's `.venv/bin/python`, say, which is found from the session's working directory, or `uv run python`. IPython then starts as that command with `-m IPython`, so it needs IPython installed there.
 - **Julia.** `PI_REPL_JULIA` is the command to run in place of `julia`, such as `julia --project=@.` for the project in the working directory, or `JULIA_DEPOT_PATH=/path/to/depot julia` for packages kept in another depot. `JULIA_PROJECT` set in the MCP server's environment doesn't always reach the session, since tmux starts it with its server's environment; `PI_REPL_JULIA` is part of the session's command, so it does.
 - **LFortran.** `PI_REPL_LFORTRAN` is the absolute path of the `lfortran` binary, such as the one in your LFortran build folder, so it needn't be on your PATH.
+- **Lean.** `PI_REPL_LEAN_REPL` is the absolute path of a built `repl`, and `PI_REPL_LEAN_IMPORTS` the modules a new session imports; see [Lean](#lean-experimental).
 
 Set them in the MCP server's environment, as for the echo setting below, here for the current project only:
 
@@ -246,7 +253,7 @@ npm run test:upstream  # pi-repl's test suite against the generated copy
 npm run typecheck
 ```
 
-The end-to-end tests start `agent-repl mcp` and the command line against a real Python REPL. They use a separate tmux server with its own socket, a temporary home directory and private temporary files, so they never touch your sessions. They are skipped when tmux or `python3` is not available. The LFortran test runs only when `PI_REPL_LFORTRAN` names an `lfortran` built from LFortran's `main` branch.
+The end-to-end tests start `agent-repl mcp` and the command line against a real Python REPL. They use a separate tmux server with its own socket, a temporary home directory and private temporary files, so they never touch your sessions. They are skipped when tmux or `python3` is not available. The LFortran test runs only when `PI_REPL_LFORTRAN` names an `lfortran` built from LFortran's `main` branch. pi-repl's Lean tests use a fake REPL, and test a real Lean only with `PI_REPL_TEST_RUNTIMES=lean` and a project and REPL to use (see pi-repl's `test/repl-lean.test.js`).
 
 ## License
 

@@ -28,14 +28,14 @@ const NOT_REPORTING = "Start or reuse a session with repl_start, choosing the ru
 
 /** The server's instructions, as the record-report setting is when the server starts. */
 export function serverInstructions(mode = recordActivityMode()): string {
-	return `agent-repl provides long-lived REPL sessions (Python/IPython, Julia, R, GHCi, Clojure, Ruby, Java, Octave, MATLAB, gnuplot, C++ and, experimentally, Rust (evcxr) and LFortran) running in tmux. The user can watch and type into the same session from a terminal, so treat it as shared state: inspect before changing it, and do not assume variables exist.
+	return `agent-repl provides long-lived REPL sessions (Python/IPython, Julia, R, GHCi, Clojure, Ruby, Java, Octave, MATLAB, gnuplot, C++ and, experimentally, Rust (evcxr), LFortran and Lean) running in tmux. The user can watch and type into the same session from a terminal, so treat it as shared state: inspect before changing it, and do not assume variables exist.
 
 ${mode === "off" ? NOT_REPORTING : REPORTING} When an LFortran cell waits on a READ, answer it with repl_input. Stopping or restarting a session is the user's decision; they can run \`agent-repl stop <runtime>\` in a terminal. To show the user the session, suggest \`agent-repl attach <runtime>\`.
 
 These are the same tmux sessions pi-repl uses (pi-repl-python, pi-repl-julia, ...), so other agents and Pi may be using them too. Messages from these tools can mention pi-repl's Pi commands /repl and /lab; outside Pi the same command is \`agent-repl\` in a terminal (\`/repl stop python\` is \`agent-repl stop python\`).`;
 }
 
-const TARGET_GUIDANCE = /^(?:In (?:GHCi|Clojure|Ruby|Java|LFortran)|For (?:Octave|MATLAB|C\+\+|gnuplot|LFortran))(?!\w)|\btarget='/;
+const TARGET_GUIDANCE = /^(?:In (?:GHCi|Clojure|Ruby|Java|LFortran|Lean)|For (?:Octave|MATLAB|C\+\+|gnuplot|LFortran|Lean))(?!\w)|\btarget='/;
 
 // Claude Code and Codex send a display title; OpenCode sends only its name.
 const CLIENT_NAMES: Record<string, string> = { opencode: "OpenCode" };

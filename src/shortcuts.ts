@@ -14,6 +14,7 @@ export const SHORTCUTS: Readonly<Record<string, string>> = {
 	"agent-repl-cpp": "cpp",
 	"agent-repl-rs": "rust",
 	"agent-repl-f90": "lfortran",
+	"agent-repl-lean": "lean",
 	"agent-repl-octave": "octave",
 	"agent-repl-matlab": "matlab",
 	"agent-repl-gnuplot": "gnuplot",

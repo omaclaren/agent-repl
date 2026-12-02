@@ -38,6 +38,7 @@
 		"agent-repl-cpp": "dist/bin/agent-repl-cpp.js",
 		"agent-repl-rs": "dist/bin/agent-repl-rs.js",
 		"agent-repl-f90": "dist/bin/agent-repl-f90.js",
+		"agent-repl-lean": "dist/bin/agent-repl-lean.js",
 		"agent-repl-octave": "dist/bin/agent-repl-octave.js",
 		"agent-repl-matlab": "dist/bin/agent-repl-matlab.js",
 		"agent-repl-gnuplot": "dist/bin/agent-repl-gnuplot.js"

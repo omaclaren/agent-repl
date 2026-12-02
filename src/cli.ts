@@ -9,7 +9,7 @@ import { splitArgs } from "./args.js";
 import { attachArgs } from "./attach.js";
 import { hostContext, loadPiRepl, type Level } from "./host.js";
 import { runMcpServer } from "./mcp.js";
-import { CancelledSend, codeFor, envSettled, parseSendArgs, SendRefused, sendFromStdin, sendLfortranFromStdin, type SettledResult } from "./send.js";
+import { CancelledSend, codeFor, envSettled, parseSendArgs, SendRefused, sendFromStdin, sendLeanFromStdin, sendLfortranFromStdin, type SettledResult } from "./send.js";
 import { forAgentReplOutsideFences } from "./text.js";
 
 const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
@@ -29,9 +29,11 @@ Usage:
   agent-repl stop [runtime]      Stop a session
 
 Runtimes: python, ipython, julia, r, ghci, clojure (clj), ruby, java, octave,
-matlab, gnuplot, cpp, rust (experimental; evcxr), and lfortran (experimental;
-needs LFortran's main branch). Sessions are the tmux sessions pi-repl uses
-(pi-repl-python, pi-repl-julia, ...), shared by every agent and terminal.
+matlab, gnuplot, cpp, rust (experimental; evcxr), lfortran (experimental;
+needs LFortran's main branch), and lean (experimental; needs a built
+leanprover-community/repl, and starts from inside a Lean project). Sessions are
+the tmux sessions pi-repl uses (pi-repl-python, pi-repl-julia, ...), shared by
+every agent and terminal.
 
 agent-repl send takes the code as -c <code>, one argument, or from -f <file>
 (relative to --cwd; - for stdin), or else from stdin. -c's code can start on the
@@ -44,7 +46,7 @@ another send to finish first. Ctrl-C before the code is sent cancels; after, the
 first press keeps waiting, and a second stops waiting, which is unsafe.
 
 Shortcuts: agent-repl-py, -jl, -r, -hs, -clj, -rb, -java, -cpp, -rs, -f90,
--octave, -matlab and -gnuplot are agent-repl send for their runtime. The first
+-lean, -octave, -matlab and -gnuplot are agent-repl send for their runtime. The first
 argument is the code, as in agent-repl-jl 'println(1)', with send's options
 after it. A first argument starting with - makes them all send's (agent-repl-py
 -f script.py), and with none the code comes from stdin.
@@ -60,6 +62,10 @@ Environment:
   PI_REPL_JULIA         command that starts the Julia session (default: julia)
   PI_REPL_LFORTRAN      absolute path of the lfortran for a new LFortran session
                         (default: the one your login shell finds)
+  PI_REPL_LEAN_REPL     absolute path of a built repl for a new Lean session
+                        (default: a repl on the project's Lake PATH)
+  PI_REPL_LEAN_IMPORTS  modules a new Lean session imports, space-separated
+                        (default: Mathlib if the project requires it, else none)
   PI_REPL_CONTROL_ROOT  directory for the private files used to submit code`;
 
 const SUBCOMMANDS = new Set(["status", "env", "stop", "attach", "export", "echo", "help", "input", "name"]);
@@ -94,21 +100,24 @@ async function runReplCommand(args: string, cwd: string, print: boolean): Promis
 	return captured;
 }
 
-/** The session named by pi-repl's attach instructions, when there is exactly one. */
-export function attachTarget(messages: Captured[]): string | undefined {
-	const names = messages.flatMap(({ message }) => [...message.matchAll(/^tmux attach -t (\S+)$/gm)].map(match => match[1]));
-	return names.length === 1 ? names[0] : undefined;
+/** The session named by pi-repl's attach instructions, when there is exactly one, and whether it's view only (-r). */
+export function attachTarget(messages: Captured[]): { sessionName: string; readOnly: boolean } | undefined {
+	const found = messages.flatMap(({ message }) => [...message.matchAll(/^tmux attach (-r )?-t (\S+)$/gm)].map(match => ({ sessionName: match[2], readOnly: Boolean(match[1]) })));
+	return found.length === 1 ? found[0] : undefined;
 }
 
-function attachTerminal(sessionName: string): number {
-	return spawnSync("tmux", attachArgs(sessionName, Boolean(process.env.TMUX)), { stdio: "inherit" }).status ?? 1;
+/** Shows the session in this terminal; null when it can't be shown here, as a view-only session can't from inside tmux. */
+function attachTerminal(target: { sessionName: string; readOnly: boolean }): number | null {
+	const args = attachArgs(target.sessionName, Boolean(process.env.TMUX), target.readOnly);
+	return args ? spawnSync("tmux", args, { stdio: "inherit" }).status ?? 1 : null;
 }
 
 async function attach(runtime: string, cwd: string): Promise<void> {
 	const interactive = process.stdin.isTTY && process.stdout.isTTY;
 	const messages = await runReplCommand(`attach ${runtime}`.trim(), cwd, !interactive);
 	const target = attachTarget(messages);
-	if (interactive && target) process.exitCode = attachTerminal(target);
+	const status = interactive && target ? attachTerminal(target) : null;
+	if (status !== null) process.exitCode = status;
 	else if (interactive) for (const { message, level } of messages) (level === "info" ? console.log : console.error)(forAgentReplOutsideFences(message));
 }
 
@@ -132,7 +141,8 @@ async function main(argv: string[]): Promise<void> {
 			if (sendArgs.code === undefined && sendArgs.file === undefined && process.stdin.isTTY) {
 				throw new SendRefused("Give the code with -c, a file with -f, or pipe it in, for example: agent-repl send python -c 'print(1)'");
 			}
-			const send = sendArgs.runtime?.toLowerCase() === "lfortran" ? sendLfortranFromStdin : sendFromStdin;
+			const runtime = sendArgs.runtime?.toLowerCase();
+			const send = runtime === "lfortran" ? sendLfortranFromStdin : runtime === "lean" ? sendLeanFromStdin : sendFromStdin;
 			return send(cwd, sendArgs, await codeFor(sendArgs, cwd, process.stdin), notifyStderr);
 		});
 		return;

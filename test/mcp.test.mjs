@@ -39,6 +39,8 @@ test("lists pi-repl's five tools with its descriptions and guidelines", async (t
 	assert.match(send.inputSchema.properties.target.description, /target='julia'/);
 	assert.match(send.inputSchema.properties.target.description, /For C\+\+ use target='cpp'/);
 	assert.match(send.inputSchema.properties.target.description, /For LFortran use target='lfortran'[\s\S]*- In LFortran, a runtime error/);
+	assert.match(send.inputSchema.properties.target.description, /For Lean use target='lean'[\s\S]*- In Lean, a cell with an error keeps nothing/);
+	assert.doesNotMatch(send.description, /For Lean use target='lean'/, "Lean's guidance goes with the target, not the description");
 	assert.deepEqual(send.inputSchema.properties.echoMode.enum, ["off", "summary", "full"]);
 	assert.equal(tools.find(tool => tool.name === "repl_status").annotations.readOnlyHint, true);
 });
